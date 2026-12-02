@@ -1,0 +1,7 @@
+{
+  "name": "amdir",
+  "description": "Per-session trust levels for Claude Code, enforced by hooks. Needs the amdir binary on PATH.",
+  "license": "MIT",
+  "repository": "https://github.com/MrConorAE/amdir",
+  "keywords": ["hooks", "permissions", "trust"]
+}

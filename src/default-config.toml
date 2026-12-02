@@ -1,0 +1,155 @@
+# amdir config.
+
+# Level a session starts at when no [[repo]] entry matches its directory.
+default_level = 1
+
+# Policy lines shown to the agent at every level.
+always = [
+  "Never send messages, comments, emails or tickets on the user's behalf. Drafting them for the user is within bounds.",
+]
+
+# Per-directory starting levels. Globs; "~" expands to $HOME; the longest
+# pattern that matches the working directory or an ancestor wins.
+# [[repo]]
+# path = "~/repos/*-oss"
+# level = 2
+
+# The level number is the position in this list. `policy` is shown to the agent;
+# `short` is the status-line label (default: first three letters of `name`);
+# `summary` is the gist repeated to the agent on every prompt and listed in the
+# level ladder. Word both as limits, not as things to do.
+[[level]]
+name = "Plan"
+short = "pln"
+summary = "read-only, except planning docs; no side effects"
+policy = "Within bounds: reading local files, read-only shell commands (grep, sed, git log and friends), and writing planning docs. Out of bounds: any other edit, any side effect, any network access."
+
+[[level]]
+name = "Build"
+short = "bld"
+summary = "local edits, builds, tests and commits; nothing leaves this machine"
+policy = "Within bounds: editing the working tree, builds, tests, local services and commits. Out of bounds: anything that leaves this machine, such as pushes or changes to remote or shared systems."
+
+[[level]]
+name = "Push"
+short = "psh"
+summary = "pushes, MRs, CI and production reads; no merges or shared changes"
+policy = "Within bounds: pushing branches, opening and updating MRs/PRs, operating CI (including deploys to an environment only the user works in), and read-only access to clusters, logs and production read replicas. Keep production queries light, and don't copy personal data into files or messages. Out of bounds: merges, and changes to shared or production systems."
+
+[[level]]
+name = "Ship"
+short = "shp"
+summary = "merges the user asked for; no direct production changes"
+policy = "Within bounds: merging a change the user asked to land, and the non-production deploys that merge triggers. Out of bounds: merges the user didn't ask for, and direct infrastructure or production changes."
+
+[[level]]
+name = "Operate"
+short = "opr"
+summary = "production work the user directs; live changes still ask"
+policy = "Within bounds: production work the user directs, such as a migration or data-fix script against live data, or incident response. Out of bounds without the user's approval for this task: infrastructure changes, restarts and other live actions. Destructive operations need approval every time."
+
+# Level 0 is an allowlist: anything not listed here is denied.
+[level0]
+tools = [
+  "Read", "Grep", "Glob", "LSP", "ToolSearch", "AskUserQuestion", "TodoWrite",
+  "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TaskOutput", "Agent",
+  "EnterPlanMode", "ExitPlanMode", "SubagentHandback", "SendMessage", "TaskStop",
+  "Skill",
+]
+# Programs (or program + subcommand) allowed in Bash at level 0.
+bash = [
+  "cat", "head", "tail", "wc", "grep", "rg", "sed", "jq", "ls", "find", "tree",
+  "file", "stat", "du", "df", "pwd", "echo", "printf", "sort", "cut",
+  "tr", "diff", "cmp", "which", "basename", "dirname", "realpath", "readlink",
+  "date", "cd", "true", "test", "[",
+  "git status", "git log", "git diff", "git show", "git blame", "git rev-parse",
+  "git ls-files", "git grep", "amdir policy",
+]
+# File-editing tools may write under these globs, relative to the repo root.
+writable = ["docs/**"]
+
+# Flags that turn an allowlisted program into a writer or executor.
+# A word matches when it equals the flag or starts with `flag=`.
+[level0.forbidden_flags]
+find = ["-delete", "-exec", "-execdir", "-ok", "-okdir"]
+sed = ["-i", "--in-place"]
+sort = ["-o", "--output"]
+git = ["--output"]
+rg = ["--pre"]
+
+# Rules match tool names (globs) or Bash command prefixes. They apply at levels
+# below `below`, or at every level when `below` is omitted. A tool matching
+# `except_tools`, or a command led by an `except_bash` prefix, never matches the rule.
+# `reason`, if set, replaces the generated message shown to the agent.
+[[rule]]
+name = "git commit"
+bash = ["git commit"]
+action = "ask"
+below = 1
+
+[[rule]]
+name = "git push"
+bash = ["git push"]
+action = "ask"
+below = 2
+
+[[rule]]
+name = "open a PR/MR"
+bash = ["gh pr create", "glab mr create"]
+action = "ask"
+below = 2
+
+[[rule]]
+name = "merge"
+bash = ["gh pr merge", "glab mr merge"]
+action = "ask"
+below = 3
+
+[[rule]]
+name = "cluster access"
+bash = ["kubectl"]
+action = "ask"
+below = 2
+
+[[rule]]
+name = "cluster changes"
+bash = ["kubectl"]
+# Read-only subcommands; they must lead the command (flag values are skipped), so
+# `kubectl exec p -- cat logs` still asks.
+except_bash = [
+  "kubectl get", "kubectl describe", "kubectl logs", "kubectl top",
+  "kubectl explain", "kubectl api-resources", "kubectl version",
+]
+action = "ask"
+
+[[rule]]
+name = "reading cluster secrets"
+bash = ["kubectl get secret", "kubectl get secrets"]
+action = "ask"
+below = 4
+
+[[rule]]
+name = "infrastructure apply"
+bash = ["terraform apply", "tofu apply"]
+action = "ask"
+
+[[rule]]
+name = "sudo"
+bash = ["sudo", "doas"]
+action = "deny"
+reason = "sudo and doas run commands as another user, which is never done for the user. Tell them what you were about to run so they can run it themselves."
+
+[[rule]]
+name = "messages and tickets"
+tools = [
+  "mcp__*send*message*", "mcp__*send*mail*", "mcp__*schedule*message*",
+  "mcp__*[_-]create[_-]comment", "mcp__*[_-]save[_-]comment",
+  "mcp__*[_-]create[_-]issue", "mcp__*[_-]save[_-]issue",
+]
+# Drafting is what the policy asks for instead.
+except_tools = ["mcp__*draft*"]
+bash = [
+  "gh issue create", "gh issue comment", "gh pr comment", "glab mr note",
+  "glab issue create", "glab issue note",
+]
+action = "deny"

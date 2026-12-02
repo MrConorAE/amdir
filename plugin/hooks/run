@@ -1,0 +1,11 @@
+#!/bin/sh
+# Runs the installed amdir. Missing, it exits 2 so the hooks block instead of failing open.
+for exe in "$(command -v amdir 2>/dev/null)" "$HOME/.cargo/bin/amdir" "$HOME/.local/bin/amdir"; do
+  if [ -n "$exe" ] && [ -x "$exe" ]; then
+    exec "$exe" "$@"
+  fi
+done
+echo "amdir: the amdir binary isn't installed, so trust levels can't be enforced and this is blocked." \
+  "Install it with 'cargo install --git https://github.com/MrConorAE/amdir' and put it on PATH." \
+  "To use Claude Code without it meanwhile, disable the amdir plugin." >&2
+exit 2
